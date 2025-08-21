@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Irregular Verbs Memory — Exam Mode</title>
+  <style>
+    :root{
+      --bg:#f6f9ff;
+      --panel:#ffffff;
+      --ink:#1f2937;
+      --muted:#6b7280;
+      --brand:#2563eb;
+      --card:#1e90ff;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      background:var(--bg);
+      color:var(--ink);
+      padding:20px;
+    }
+    header{max-width:1100px;margin:0 auto 14px;text-align:center}
+    h1{margin:0;font-weight:800}
+    p.sub{margin:6px 0 0 0;color:var(--muted)}
+    .toolbar{
+      max-width:1100px;margin:16px auto;padding:12px;
+      display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center;
+      background:var(--panel);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.08);
+    }
+    select,button,label.switch{
+      padding:10px 12px;border-radius:10px;border:1px solid #e5e7eb;background:#fff;
+      font-size:14px;cursor:pointer
+    }
+    button.primary{background:var(--brand);color:#fff;border:none}
+    .board{
+      max-width:1100px;margin:12px auto;display:grid;gap:12px;
+      grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+    }
+    .card{
+      aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;
+      background:var(--card);color:#fff;border-radius:14px;
+      font-weight:700;font-size:clamp(14px,2.3vw,18px);
+      user-select:none;cursor:pointer;transition:.15s transform,.15s background,.15s color;
+      padding:10px;text-align:center;box-shadow:0 10px 24px rgba(30,144,255,.25);
+    }
+    .card.flipped,.card.matched{background:#fff;color:var(--ink);transform:scale(1.03);cursor:default}
+    .status{max-width:1100px;margin:8px auto;text-align:center;font-weight:700}
+    .info{max-width:1100px;margin:0 auto;text-align:center;color:var(--muted);font-size:13px}
+    .stats{
+      max-width:1100px;margin:10px auto;padding:10px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;
+      display:flex;gap:16px;justify-content:center;flex-wrap:wrap;
+    }
+    .badge{padding:8px 10px;border-radius:10px;background:#eef2ff;color:#3730a3;font-weight:700}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Irregular Verbs Memory</h1>
+    <p class="sub">Match <b>base</b> with <i>past simple</i>, <i>past participle</i>, or <i>Spanish</i>. Includes <b>Exam mode</b> with timer & attempts.</p>
+  </header>
+
+  <div class="toolbar" role="region" aria-label="Game controls">
+    <label>Level
+      <select id="level">
+        <option value="easy">Easy (12 pairs)</option>
+        <option value="medium">Medium (24 pairs)</option>
+        <option value="hard">Hard (36 pairs)</option>
+      </select>
+    </label>
+    <label>Mode
+      <select id="mode">
+        <option value="past">Base ↔ Past simple</option>
+        <option value="part">Base ↔ Past participle</option>
+        <option value="es">Base ↔ Spanish</option>
+      </select>
+    </label>
+    <label class="switch">
+      <input type="checkbox" id="examToggle"> Exam mode
+    </label>
+    <button id="newGame" class="primary">🔁 New game</button>
+    <button id="peek">👀 Peek (3s)</button>
+  </div>
+
+  <div class="stats">
+    <span class="badge" id="pairsBadge">Pairs: 0</span>
+    <span class="badge" id="matchesBadge">Matches: 0</span>
+    <span class="badge" id="attemptsBadge">Attempts: 0</span>
+    <span class="badge" id="timerBadge">Time: 00:00</span>
+  </div>
+
+  <main class="board" id="board" aria-live="polite" aria-label="Memory cards board"></main>
+  <div class="status" id="status">Choose level & mode, then start a new game.</div>
+  <p class="info">In Exam mode, you have a countdown timer and your attempts are tracked. Time is based on level.</p>
+
+  <script>
+    // EXACT (with variants) from the provided chart as commonly listed
+    // Each item: base, past[] variants, part[] variants, es
+    const VERBS = [
+      ["be",["was","were"],["been"],"ser/estar"],
+      ["bear",["bore"],["borne"],"soportar"],
+      ["beat",["beat"],["beaten"],"golpear/vencer"],
+      ["become",["became"],["become"],"convertirse"],
+      ["begin",["began"],["begun"],"empezar"],
+      ["bend",["bent"],["bent"],"doblar"],
+      ["bet",["bet"],["bet"],"apostar"],
+      ["bite",["bit"],["bitten"],"morder"],
+      ["blow",["blew"],["blown"],"soplar"],
+      ["break",["broke"],["broken"],"romper"],
+      ["breed",["bred"],["bred"],"criar"],
+      ["bring",["brought"],["brought"],"traer"],
+      ["broadcast",["broadcast"],["broadcast"],"emitir"],
+      ["build",["built"],["built"],"construir"],
+      ["burn",["burned","burnt"],["burned","burnt"],"quemar"],
+      ["buy",["bought"],["bought"],"comprar"],
+      ["can",["could"],["-"],"poder"],
+      ["catch",["caught"],["caught"],"atrapar"],
+      ["choose",["chose"],["chosen"],"elegir"],
+      ["come",["came"],["come"],"venir"],
+      ["cost",["cost"],["cost"],"costar"],
+      ["cut",["cut"],["cut"],"cortar"],
+      ["deal",["dealt"],["dealt"],"tratar/negociar"],
+      ["dig",["dug"],["dug"],"cavar"],
+      ["dive",["dived","dove"],["dived"],"bucear"],
+      ["do",["did"],["done"],"hacer"],
+      ["draw",["drew"],["drawn"],"dibujar"],
+      ["dream",["dreamed","dreamt"],["dreamed","dreamt"],"soñar"],
+      ["drink",["drank"],["drunk"],"beber"],
+      ["drive",["drove"],["driven"],"conducir"],
+      ["eat",["ate"],["eaten"],"comer"],
+      ["fall",["fell"],["fallen"],"caer"],
+      ["feed",["fed"],["fed"],"alimentar"],
+      ["feel",["felt"],["felt"],"sentir"],
+      ["fight",["fought"],["fought"],"luchar"],
+      ["find",["found"],["found"],"encontrar"],
+      ["flee",["fled"],["fled"],"huir"],
+      ["fly",["flew"],["flown"],"volar"],
+      ["forbid",["forbade"],["forbidden"],"prohibir"],
+      ["forget",["forgot"],["forgotten"],"olvidar"],
+      ["forgive",["forgave"],["forgiven"],"perdonar"],
+      ["freeze",["froze"],["frozen"],"congelar"],
+      ["get",["got"],["got","gotten"],"obtener"],
+      ["give",["gave"],["given"],"dar"],
+      ["go",["went"],["gone"],"ir"],
+      ["grow",["grew"],["grown"],"crecer"],
+      ["hang",["hung"],["hung"],"colgar"],
+      ["have",["had"],["had"],"tener"],
+      ["hear",["heard"],["heard"],"oír"],
+      ["hide",["hid"],["hidden"],"esconder"],
+      ["hit",["hit"],["hit"],"golpear"],
+      ["hold",["held"],["held"],"sujetar"],
+      ["hurt",["hurt"],["hurt"],"herir"],
+      ["keep",["kept"],["kept"],"guardar"],
+      ["know",["knew"],["known"],"saber/conocer"],
+      ["lay",["laid"],["laid"],"poner (poner algo)"],
+      ["lead",["led"],["led"],"liderar/guiar"],
+      ["leap",["leaped","leapt"],["leaped","leapt"],"saltar"],
+      ["learn",["learned","learnt"],["learned","learnt"],"aprender"],
+      ["leave",["left"],["left"],"dejar/marcharse"],
+      ["lend",["lent"],["lent"],"prestar"],
+      ["let",["let"],["let"],"dejar/permitir"],
+      ["lie",["lay"],["lain"],"yacer"],
+      ["light",["lit"],["lit"],"encender/iluminar"],
+      ["lose",["lost"],["lost"],"perder"],
+      ["make",["made"],["made"],"hacer (crear)"],
+      ["mean",["meant"],["meant"],"significar"],
+      ["meet",["met"],["met"],"conocer/quedar"],
+      ["overcome",["overcame"],["overcome"],"superar"],
+      ["pay",["paid"],["paid"],"pagar"],
+      ["put",["put"],["put"],"poner"],
+      ["read",["read"],["read"],"leer"],
+      ["ride",["rode"],["ridden"],"montar"],
+      ["ring",["rang"],["rung"],"sonar/llamar"],
+      ["run",["ran"],["run"],"correr"],
+      ["say",["said"],["said"],"decir"],
+      ["see",["saw"],["seen"],"ver"],
+      ["seek",["sought"],["sought"],"buscar"],
+      ["sell",["sold"],["sold"],"vender"],
+      ["send",["sent"],["sent"],"enviar"],
+      ["set",["set"],["set"],"poner/ajustar"],
+      ["shake",["shook"],["shaken"],"sacudir"],
+      ["shine",["shone"],["shone"],"brillar"],
+      ["shoot",["shot"],["shot"],"disparar"],
+      ["show",["showed"],["shown"],"mostrar"],
+      ["shut",["shut"],["shut"],"cerrar"],
+      ["sing",["sang"],["sung"],"cantar"],
+      ["sink",["sank"],["sunk"],"hundirse"],
+      ["sit",["sat"],["sat"],"sentarse"],
+      ["sleep",["slept"],["slept"],"dormir"],
+      ["speak",["spoke"],["spoken"],"hablar"],
+      ["spend",["spent"],["spent"],"gastar/pasar (tiempo)"],
+      ["split",["split"],["split"],"partir/dividir"],
+      ["stand",["stood"],["stood"],"estar de pie"],
+      ["steal",["stole"],["stolen"],"robar"],
+      ["stick",["stuck"],["stuck"],"pegarse"],
+      ["strike",["struck"],["struck"],"golpear/huelga"],
+      ["swear",["swore"],["sworn"],"jurar"],
+      ["sweep",["swept"],["swept"],"barrer"],
+      ["swim",["swam"],["swum"],"nadar"],
+      ["swing",["swung"],["swung"],"balancearse"],
+      ["take",["took"],["taken"],"tomar/llevar"],
+      ["teach",["taught"],["taught"],"enseñar"],
+      ["tear",["tore"],["torn"],"rasgar"],
+      ["tell",["told"],["told"],"contar/decir"],
+      ["think",["thought"],["thought"],"pensar"],
+      ["throw",["threw"],["thrown"],"lanzar"],
+      ["understand",["understood"],["understood"],"entender"],
+      ["wake",["woke"],["woken"],"despertar"],
+      ["wear",["wore"],["worn"],"llevar (puesto)"],
+      ["win",["won"],["won"],"ganar"],
+      ["write",["wrote"],["written"],"escribir"]
+    ];
+
+    const LEVEL_SIZES = { easy:12, medium:24, hard:36 };
+    const EXAM_TIME_PER_PAIR = 15; // seconds per pair
+
+    const board = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const levelSel = document.getElementById('level');
+    const modeSel = document.getElementById('mode');
+    const examToggle = document.getElementById('examToggle');
+    const newBtn = document.getElementById('newGame');
+    const peekBtn = document.getElementById('peek');
+
+    const pairsBadge = document.getElementById('pairsBadge');
+    const matchesBadge = document.getElementById('matchesBadge');
+    const attemptsBadge = document.getElementById('attemptsBadge');
+    const timerBadge = document.getElementById('timerBadge');
+
+    let deck = [];
+    let first = null;
+    let lock = false;
+    let matches = 0;
+    let attempts = 0;
+    let pairsCount = 0;
+    let timeLeft = 0;
+    let timerId = null;
+    let examMode = false;
+
+    function randShuffle(arr){
+      for(let i=arr.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]] = [arr[j],arr[i]];
+      }
+      return arr;
+    }
+
+    function chooseN(arr, n){
+      const copy = randShuffle(arr.slice());
+      return copy.slice(0, Math.min(n, copy.length));
+    }
+
+    // Build deck; allow variant matching for past/part by accepting any variant string
+    function buildDeck(mode, level){
+      const n = LEVEL_SIZES[level] || 12;
+      const chosen = chooseN(VERBS, n);
+      const cards = [];
+
+      for(const [base,pastArr,partArr,es] of chosen){
+        let pairValues = [];
+        if(mode === 'past') pairValues = pastArr;
+        else if(mode === 'part') pairValues = partArr;
+        else pairValues = [es];
+
+        // We'll represent each pair as base <-> one of the pairValues (random if multiple),
+        // but we store all acceptable matches in dataset for checking.
+        const chosenPair = pairValues[Math.floor(Math.random()*pairValues.length)];
+        cards.push({front: base, matchSet: new Set(pairValues), displaySet: pairValues});
+        cards.push({front: chosenPair, matchSet: new Set([base]), displaySet: [base]});
+      }
+      return randShuffle(cards);
+    }
+
+    function mmss(s){
+      const m = Math.floor(s/60).toString().padStart(2,'0');
+      const ss = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${ss}`;
+    }
+
+    function startTimer(totalSeconds){
+      clearInterval(timerId);
+      timeLeft = totalSeconds;
+      timerBadge.textContent = `Time: ${mmss(timeLeft)}`;
+      timerId = setInterval(()=>{
+        timeLeft--;
+        timerBadge.textContent = `Time: ${mmss(timeLeft)}`;
+        if(timeLeft<=0){
+          clearInterval(timerId);
+          endGame(false); // time up
+        }
+      },1000);
+    }
+
+    function endGame(completed){
+      lock = true;
+      const percent = Math.round((matches/pairsCount)*100);
+      if(completed){
+        statusEl.textContent = `🎉 Finished! Score: ${matches}/${pairsCount} pairs • Attempts: ${attempts} • Time left: ${mmss(timeLeft)}`;
+      }else{
+        statusEl.textContent = `⏰ Time's up! Score: ${matches}/${pairsCount} pairs • Attempts: ${attempts}`;
+      }
+    }
+
+    function render(){
+      board.innerHTML = '';
+      deck.forEach((card, idx)=>{
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.dataset.idx = idx;
+        el.textContent = '?';
+        el.setAttribute('role','button');
+        el.setAttribute('aria-label','memory card');
+        el.addEventListener('click', ()=> flip(el));
+        board.appendChild(el);
+      });
+    }
+
+    function start(){
+      clearInterval(timerId);
+      examMode = examToggle.checked;
+      matches = 0;
+      attempts = 0;
+      first = null;
+      lock = false;
+
+      deck = buildDeck(modeSel.value, levelSel.value);
+      pairsCount = deck.length/2;
+
+      pairsBadge.textContent = `Pairs: ${pairsCount}`;
+      matchesBadge.textContent = `Matches: ${matches}`;
+      attemptsBadge.textContent = `Attempts: ${attempts}`;
+      timerBadge.textContent = `Time: 00:00`;
+
+      statusEl.textContent = `Mode: ${modeSel.options[modeSel.selectedIndex].text} • ${examMode ? 'Exam mode ON' : 'Practice mode'}`;
+
+      render();
+
+      if(examMode){
+        const seconds = EXAM_TIME_PER_PAIR * pairsCount; // e.g., 9 min for hard(36)
+        startTimer(seconds);
+      }
+    }
+
+    function flip(el){
+      if(lock || el.classList.contains('flipped') || el.classList.contains('matched')) return;
+      const idx = +el.dataset.idx;
+      el.classList.add('flipped');
+      el.textContent = deck[idx].front;
+
+      if(!first){
+        first = el;
+        return;
+      }
+
+      attempts++;
+      attemptsBadge.textContent = `Attempts: ${attempts}`;
+
+      const aIdx = +first.dataset.idx;
+      const bIdx = idx;
+
+      // Match if A's acceptable set contains B's text OR B's acceptable set contains A's text
+      const aFront = deck[aIdx].front;
+      const bFront = deck[bIdx].front;
+      const aSet = deck[aIdx].matchSet;
+      const bSet = deck[bIdx].matchSet;
+
+      if((aSet && aSet.has(bFront)) || (bSet && bSet.has(aFront))){
+        first.classList.add('matched');
+        el.classList.add('matched');
+        matches++;
+        matchesBadge.textContent = `Matches: ${matches}`;
+        first = null;
+        if(matches===pairsCount){
+          clearInterval(timerId);
+          endGame(true);
+        }
+      }else{
+        lock = true;
+        setTimeout(()=>{
+          first.classList.remove('flipped');
+          first.textContent = '?';
+          el.classList.remove('flipped');
+          el.textContent = '?';
+          first = null;
+          lock = false;
+        }, 900);
+      }
+    }
+
+    function peek(ms=3000){
+      if(lock) return;
+      lock = true;
+      const cards = Array.from(document.querySelectorAll('.card'));
+      cards.forEach((el)=>{
+        const idx = +el.dataset.idx;
+        if(!el.classList.contains('matched')){
+          el.classList.add('flipped');
+          el.textContent = deck[idx].front;
+        }
+      });
+      setTimeout(()=>{
+        cards.forEach((el)=>{
+          if(!el.classList.contains('matched')){
+            el.classList.remove('flipped');
+            el.textContent = '?';
+          }
+        });
+        lock = false;
+      }, ms);
+    }
+
+    newBtn.addEventListener('click', start);
+    peekBtn.addEventListener('click', ()=> peek(3000));
+
+    // Auto-start
+    start();
+  </script>
+</body>
+</html>
